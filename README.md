@@ -30,7 +30,7 @@ Measured on 49,802 pairs that were held out **before** any training or feature b
 ├── train.py                     # full pipeline: templates → features → MLP → evaluation → export
 ├── db_drug_interactions.csv     # DrugBank interaction data (Drug 1, Drug 2, Interaction Description)
 ├── metrics.json                 # held-out test results
-├── requirements.txt
+├── requirements-ml.txt
 └── web/                         # static live demo (deployable to Cloudflare Pages as-is)
     ├── index.html
     ├── predict.js               # the trained MLP, re-implemented in plain JavaScript
@@ -42,7 +42,7 @@ Measured on 49,802 pairs that were held out **before** any training or feature b
 ## Run it yourself
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-ml.txt
 python train.py db_drug_interactions.csv     # ~3 minutes on a laptop CPU
 cd web && python -m http.server 8000         # open http://localhost:8000
 ```
