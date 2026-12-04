@@ -1,0 +1,9 @@
+{
+  "test_pairs": 49802,
+  "accuracy_all_87_classes": 0.9618890807598088,
+  "macro_f1": 0.9223070906828265,
+  "top3_accuracy": 0.9969077547086462,
+  "type_accuracy_on_true_interactions": 0.9607925030671643,
+  "interaction_detection_accuracy": 0.985100999959841,
+  "majority_class_baseline": 0.24386570820448977
+}

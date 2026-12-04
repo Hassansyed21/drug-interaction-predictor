@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InteractRx · Drug–Drug Interaction Predictor</title>
+<meta name="description" content="A neural network trained on 191,541 DrugBank interactions that predicts how two drugs interact, across 86 interaction types.">
+<style>
+  :root { --ink:#1b2330; --muted:#5d6b7c; --line:#dde3ea; --bg:#f5f7f6; --card:#fff; --accent:#0f766e; --warn:#b45309; --ok:#15803d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:780px; margin:0 auto; padding:32px 20px 48px; }
+  h1 { font-size:1.7rem; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:18px; }
+  .pair { display:grid; grid-template-columns:1fr auto 1fr; gap:12px; align-items:end; }
+  @media (max-width:560px) { .pair { grid-template-columns:1fr; } #swap { justify-self:center; } }
+  label { display:block; font-size:.86rem; font-weight:600; margin-bottom:4px; }
+  input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+  input:focus { outline:2px solid var(--accent); border-color:transparent; }
+  input.bad { border-color:#dc2626; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  button { font:inherit; font-weight:600; padding:10px 16px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  #swap { padding:10px 12px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  .chips button { font-weight:500; font-size:.85rem; padding:6px 10px; border-radius:99px; }
+  #status { color:var(--muted); font-size:.9rem; margin-top:12px; min-height:1.4em; }
+  #result { display:none; }
+  .badge { display:inline-block; font-size:.78rem; font-weight:700; padding:3px 10px; border-radius:99px; margin-bottom:10px; }
+  .badge.known { background:#dcfce7; color:var(--ok); }
+  .badge.pred { background:#ccfbf1; color:var(--accent); }
+  .lead { font-size:1.15rem; font-weight:650; margin:0 0 14px; }
+  .pred-row { margin:12px 0; }
+  .pred-row p { margin:0 0 5px; }
+  .bar { height:9px; background:#e7ecef; border-radius:99px; overflow:hidden; }
+  .bar span { display:block; height:100%; background:var(--accent); }
+  .pct { font-size:.82rem; color:var(--muted); }
+  .note { font-size:.85rem; color:var(--muted); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; }
+  .stat b { display:block; font-size:1.3rem; }
+  .stat span { font-size:.82rem; color:var(--muted); }
+  footer { font-size:.85rem; color:var(--muted); }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>InteractRx</h1>
+  <p class="sub">Pick two drugs to see how they interact. Pairs documented in DrugBank show the recorded interaction; for any other pair, a neural network trained on 191,541 DrugBank interactions predicts the most likely of 86 interaction types. Everything runs in your browser.</p>
+
+  <form class="card" id="f" autocomplete="off">
+    <div class="pair">
+      <div><label for="a">Drug A</label><input id="a" list="drugs" placeholder="Start typing, e.g. Warfarin" required></div>
+      <button type="button" id="swap" title="Swap drugs" aria-label="Swap drugs">⇄</button>
+      <div><label for="b">Drug B</label><input id="b" list="drugs" placeholder="e.g. Fluconazole" required></div>
+    </div>
+    <datalist id="drugs"></datalist>
+    <div class="row"><button class="primary" type="submit" id="go" disabled>Check interaction</button></div>
+    <div class="chips" id="chips"></div>
+    <div id="status">Loading model…</div>
+  </form>
+
+  <section class="card" id="result" aria-live="polite"></section>
+
+  <section class="card">
+    <strong>How good is the model?</strong>
+    <p class="note" style="margin-top:4px">Measured on 49,802 pairs that were held out before any training or feature building.</p>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <footer class="card">
+    <strong>Not for clinical use.</strong> This is an educational machine-learning project. Predictions can be wrong, and "no known interaction" does not mean a combination is safe — DrugBank does not list every interaction. Always check with a pharmacist or doctor before combining medicines.<br><br>
+    Data: DrugBank drug–drug interactions. Source code: <a href="https://github.com/Hassansyed21/drug-interaction-predictor">github.com/Hassansyed21/drug-interaction-predictor</a> · Built by Syed Khawaja Hassan
+  </footer>
+</main>
+<script src="predict.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const EXAMPLES = [['Warfarin','Fluconazole'], ['Simvastatin','Clarithromycin'], ['Sildenafil','Nitroglycerin'], ['Fluoxetine','Tramadol'], ['Metformin','Acetaminophen']];
+  let model, known, index;
+
+  Promise.all([fetch('model.json').then(r => r.json()), fetch('known.json').then(r => r.json()), fetch('metrics.json').then(r => r.json()).catch(() => null)])
+    .then(([m, k, metrics]) => {
+      model = m;
+      index = new Map(m.drugs.map((d, i) => [d.toLowerCase(), i]));
+      known = new Map();
+      for (let i = 0; i < k.length; i += 3) known.set(k[i] + ',' + k[i + 1], k[i + 2]);
+      $('drugs').innerHTML = m.drugs.map(d => `<option value="${d.replace(/"/g, '&quot;')}">`).join('');
+      EXAMPLES.forEach(([a, b]) => {
+        if (!index.has(a.toLowerCase()) || !index.has(b.toLowerCase())) return;
+        const c = document.createElement('button'); c.type = 'button'; c.textContent = a + ' + ' + b;
+        c.onclick = () => { $('a').value = a; $('b').value = b; run(); };
+        $('chips').appendChild(c);
+      });
+      if (metrics) $('stats').innerHTML = [
+        [metrics.type_accuracy_on_true_interactions, 'correct interaction type'],
+        [metrics.top3_accuracy, 'correct answer in top 3'],
+        [metrics.interaction_detection_accuracy, 'interaction vs. none'],
+        [metrics.majority_class_baseline, 'naive baseline (always the most common type)'],
+      ].map(([v, t]) => `<div class="stat"><b>${(v * 100).toFixed(1)}%</b><span>${t}</span></div>`).join('');
+      $('go').disabled = false;
+      $('status').textContent = `Ready · ${m.drugs.length.toLocaleString()} drugs`;
+    })
+    .catch(() => { $('status').textContent = 'Could not load the model. Please refresh.'; });
+
+  $('swap').onclick = () => { const t = $('a').value; $('a').value = $('b').value; $('b').value = t; };
+  $('f').addEventListener('submit', e => { e.preventDefault(); run(); });
+
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function run() {
+    const ia = index.get($('a').value.trim().toLowerCase()), ib = index.get($('b').value.trim().toLowerCase());
+    $('a').classList.toggle('bad', ia === undefined); $('b').classList.toggle('bad', ib === undefined);
+    if (ia === undefined || ib === undefined) { $('status').textContent = 'Pick both drugs from the suggestions list.'; return; }
+    if (ia === ib) { $('status').textContent = 'Choose two different drugs.'; return; }
+    $('status').textContent = '';
+    let html = '';
+    const kAB = known.get(ia + ',' + ib), kBA = known.get(ib + ',' + ia);
+    if (kAB !== undefined || kBA !== undefined) {
+      const text = kAB !== undefined ? DDIModel.describe(model, kAB, ia, ib) : DDIModel.describe(model, kBA, ib, ia);
+      html += `<span class="badge known">Documented in DrugBank</span><p class="lead">${esc(text)}</p>`;
+      html += `<p class="note">The model's own prediction for this pair is shown below for comparison.</p>`;
+    } else {
+      html += `<span class="badge pred">Model prediction · pair not listed in DrugBank</span>`;
+    }
+    DDIModel.rank(model, ia, ib, 3).forEach((r, i) => {
+      const text = DDIModel.describe(model, r.cls, r.first, r.second);
+      const pct = (r.p * 100).toFixed(1);
+      html += `<div class="pred-row"><p${i === 0 ? ' style="font-weight:600"' : ''}>${esc(text)}</p>
+        <div class="bar"><span style="width:${pct}%"></span></div><span class="pct">${pct}% model confidence</span></div>`;
+    });
+    $('result').innerHTML = html;
+    $('result').style.display = 'block';
+  }
+</script>
+</body>
+</html>
