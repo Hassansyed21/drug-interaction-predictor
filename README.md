@@ -2,7 +2,7 @@
 
 A feedforward neural network that predicts **how two drugs interact**. It was trained on 191,541 drug–drug interactions from DrugBank, covering 1,701 drugs and **86 interaction types**: metabolism changes, serum-concentration changes, QTc prolongation, CNS depression, bleeding risk and more.
 
-The live demo runs the model entirely in the browser. Pairs that DrugBank documents show the recorded interaction. For any other pair, the model predicts the most likely interaction type with a confidence score.
+The live demo runs the model entirely in the browser. Add two or more drugs (type them one by one or paste a list; misspellings and common names like "aspirin" are recognised) and it checks every pair. Pairs that DrugBank documents show the recorded interaction. For any other pair, the model predicts the most likely interaction type with a confidence score.
 
 ## Results
 
